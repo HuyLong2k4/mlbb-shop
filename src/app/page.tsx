@@ -37,7 +37,7 @@ async function getAccounts(): Promise<AccountData[]> {
           createdAt: -1,
         },
       },
-      { $limit: 100 },
+      { $limit: 500 },
       {
         $project: {
           statusPriority: 0,

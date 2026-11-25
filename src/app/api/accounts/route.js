@@ -22,11 +22,11 @@ export async function GET(request) {
     const collectionTier = searchParams.get("collectionTier") || searchParams.get("tier");
     const status = searchParams.get("status");
 
-    // Xử lý tham số phân trang an toàn (chống lỗi NaN Injection làm sập MongoDB và giới hạn tối đa 100/trang)
+    // Xử lý tham số phân trang an toàn (chống lỗi NaN Injection làm sập MongoDB và giới hạn tối đa 500/trang)
     const rawPage = parseInt(searchParams.get("page") || "1", 10);
     const rawLimit = parseInt(searchParams.get("limit") || "12", 10);
     const page = Number.isInteger(rawPage) && rawPage > 0 ? rawPage : 1;
-    const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 100) : 12;
+    const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 500) : 12;
     const skip = (page - 1) * limit;
 
     // Xây dựng điều kiện lọc

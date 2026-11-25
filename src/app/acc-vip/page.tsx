@@ -12,7 +12,7 @@ export default function AccVipPage() {
   useEffect(() => {
     const fetchVipAccounts = async () => {
       try {
-        const res = await fetch("/api/accounts?status=Còn hàng&limit=50", {
+        const res = await fetch("/api/accounts?status=Còn hàng&limit=200", {
           cache: "no-store",
         });
         const data = await res.json();
