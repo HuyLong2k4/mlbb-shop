@@ -4,7 +4,6 @@ import {
   Mail,
   MapPin,
   MessageCircle,
-  Facebook,
   Clock,
   ShieldCheck,
   Send,
@@ -72,22 +71,29 @@ export default function ContactPage() {
             </div>
           </a>
 
-          {/* Card 3: Fanpage */}
+          {/* Card 3: TikTok */}
           <a
-            href={siteConfig.socials.facebook}
+            href={siteConfig.socials.tiktok}
             target="_blank"
             rel="noopener noreferrer"
-            className="p-5 rounded-xl bg-navy-900 border border-navy-800 hover:border-indigo-500/50 transition-colors flex items-start gap-4 group"
+            className="p-5 rounded-xl bg-navy-900 border border-navy-800 hover:border-pink-500/50 transition-colors flex items-start gap-4 group"
           >
-            <div className="p-3 rounded-lg bg-indigo-500/10 text-indigo-400 group-hover:scale-110 transition-transform">
-              <Facebook className="w-6 h-6" />
+            <div className="p-3 rounded-lg bg-pink-500/10 text-pink-400 group-hover:scale-110 transition-transform">
+              <svg
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                className="w-6 h-6"
+                aria-hidden="true"
+              >
+                <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+              </svg>
             </div>
             <div>
               <div className="text-xs uppercase font-bold text-slate-400">
-                Fanpage Facebook
+                Kênh TikTok Chính Thức
               </div>
-              <div className="text-lg font-black text-slate-100 group-hover:text-indigo-400 transition-colors mt-0.5">
-                {siteConfig.socials.facebookDisplay}
+              <div className="text-lg font-black text-slate-100 group-hover:text-pink-400 transition-colors mt-0.5">
+                {siteConfig.socials.tiktokDisplay}
               </div>
               <div className="text-xs text-slate-400 mt-1">
                 Cập nhật sự kiện & giveaway acc VIP

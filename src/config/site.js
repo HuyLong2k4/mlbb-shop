@@ -35,8 +35,8 @@ export const siteConfig = {
 
   // Kênh kết nối mạng xã hội
   socials: {
-    facebook: "https://www.facebook.com/share/1Dpyi3MXj8/?mibextid=wwXIfr",
-    facebookDisplay: "fb.com/mlbbstore.official",
+    tiktok: "https://www.tiktok.com/@shopqaut?_r=1&_t=ZS-9CKqJ9vLGYH",
+    tiktokDisplay: "tiktok.com/@shopqaut",
     group: "https://zalo.me/g/28le7smf3o9cd6zevshd",
     groupDisplay: "@mlbbstore_cskh",
     zalo: `https://zalo.me/${cleanPhone || "0334938620"}`,
