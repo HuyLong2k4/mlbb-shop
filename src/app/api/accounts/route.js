@@ -3,6 +3,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import dbConnect from "@/lib/dbConnect";
 import Account from "@/models/Account";
 import { verifyAdminSession } from "@/lib/serverAuth";
+import { getFlashSaleSettings } from "@/lib/flashSaleServer";
 
 /**
  * ==============================================================================
@@ -50,7 +51,7 @@ export async function GET(request) {
     // Áp dụng Aggregation Pipeline để tối ưu sắp xếp 2 tầng:
     // Tầng 1: Ưu tiên 'Còn hàng' (priority 0) lên đầu, các trạng thái khác ('Đã bán', 'Hết hàng' - priority 1) xuống cuối
     // Tầng 2: Trong cùng một nhóm, sắp xếp createdAt giảm dần (-1, mới nhất lên trước)
-    const [total, accounts] = await Promise.all([
+    const [total, accounts, flashSale] = await Promise.all([
       Account.countDocuments(filter),
       Account.aggregate([
         { $match: filter },
@@ -79,6 +80,7 @@ export async function GET(request) {
           },
         },
       ]),
+      getFlashSaleSettings(),
     ]);
 
     const totalPages = Math.ceil(total / limit) || 1;
@@ -98,6 +100,7 @@ export async function GET(request) {
           rank: rank || "Tất cả",
           status: status || "Tất cả",
         },
+        flashSale,
         data: accounts,
       },
       { status: 200 }
@@ -157,7 +160,7 @@ export async function POST(request) {
     }
     body.price = numPrice;
 
-    // Chuẩn hóa giá gốc niêm yết
+    // Chuẩn hóa và kiểm tra logic Giá gốc niêm yết (phải > Giá bán thực tế)
     if (body.originalPrice !== undefined && body.originalPrice !== null && body.originalPrice !== "") {
       const numOriginal = Number(body.originalPrice);
       if (isNaN(numOriginal) || numOriginal < 0) {
@@ -169,7 +172,19 @@ export async function POST(request) {
           { status: 400 }
         );
       }
-      body.originalPrice = numOriginal;
+      if (numOriginal === 0) {
+        body.originalPrice = null;
+      } else if (numOriginal <= numPrice) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Giá gốc niêm yết phải lớn hơn Giá bán thực tế (hoặc để trống nếu không giảm giá).",
+          },
+          { status: 400 }
+        );
+      } else {
+        body.originalPrice = numOriginal;
+      }
     } else {
       body.originalPrice = null;
     }

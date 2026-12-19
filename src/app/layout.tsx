@@ -95,7 +95,7 @@ export default function RootLayout({
           <Navbar />
 
           {/* Main Content Area */}
-          <main className="flex-1 pt-16 sm:pt-20">{children}</main>
+          <main className="flex-1">{children}</main>
 
           {/* Footer */}
           <Footer />

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { GraduationCap, RefreshCw, AlertCircle } from "lucide-react";
 import AccountCard, { AccountProps } from "@/components/AccountCard";
+import { computeEffectivePricing, EffectivePricing } from "@/lib/pricing";
 
 export default function AccSinhVienPage() {
   const [accounts, setAccounts] = useState<AccountProps[]>([]);
@@ -18,13 +19,15 @@ export default function AccSinhVienPage() {
         const data = await res.json();
 
         if (data.success && Array.isArray(data.data)) {
-          // Lọc các nick giá sinh viên: Giá dưới 1.000.000 ₫
-          const studentList: AccountProps[] = data.data
-            .filter((acc: any) => {
-              const price = acc.price || 0;
-              return price < 1000000;
+          const flashSale = data.flashSale || null;
+          // Lọc các nick giá sinh viên: Giá bán hiệu lực dưới 1.000.000 ₫
+          const studentList: AccountProps[] = (data.data as any[])
+            .map((acc: any): { acc: any; pricing: EffectivePricing } => {
+              const pricing = computeEffectivePricing(acc, flashSale);
+              return { acc, pricing };
             })
-            .map((acc: any) => ({
+            .filter(({ pricing }) => pricing.finalPrice < 1000000)
+            .map(({ acc, pricing }) => ({
               id: acc.id,
               title: acc.title,
               code: acc.id,
@@ -34,8 +37,10 @@ export default function AccSinhVienPage() {
               heroCount: acc.heroCount || 0,
               highlightSkin:
                 acc.highlightSkins?.[0] || acc.highlightSkins?.join(", ") || acc.collectionTier || "Sinh Viên",
-              originalPrice: acc.originalPrice || acc.price || 0,
-              salePrice: acc.price || 0,
+              originalPrice: pricing.displayOriginalPrice || pricing.finalPrice,
+              salePrice: pricing.finalPrice,
+              discountPercent: pricing.discountPercent,
+              isFlashSale: pricing.isFlashSaleApplied,
               imageUrl: acc.images?.[0] || acc.screenshots?.[0]?.imageUrl || "",
               isHot: false,
             }));

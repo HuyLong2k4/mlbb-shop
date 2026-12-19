@@ -19,6 +19,7 @@ import {
   Eye,
   Trash2,
 } from "lucide-react";
+import AdminDiscountHelper from "@/components/AdminDiscountHelper";
 
 interface AccountEditFormData {
   _id: string;
@@ -285,6 +286,15 @@ export default function EditAccountPage() {
         throw new Error("Vui lòng nhập giá bán hợp lệ.");
       }
 
+      const numPrice = Number(formData.price);
+      const numOrig =
+        formData.originalPrice === "" ? 0 : Number(formData.originalPrice);
+      if (numOrig > 0 && numOrig <= numPrice) {
+        throw new Error(
+          "Giá niêm yết ban đầu (Gốc) phải lớn hơn Giá bán thực tế, hoặc bấm 'Xóa giá gốc' nếu không giảm giá."
+        );
+      }
+
       const payload = {
         _id: formData._id,
         title: formData.title.trim(),
@@ -492,6 +502,23 @@ export default function EditAccountPage() {
                   </option>
                 ))}
               </select>
+            </div>
+
+            {/* Công cụ tạo giảm giá 1 chạm & Kiểm tra giá */}
+            <div className="sm:col-span-2 lg:col-span-3">
+              <AdminDiscountHelper
+                price={formData.price}
+                originalPrice={formData.originalPrice}
+                onUpdate={(next) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    ...(next.price !== undefined ? { price: next.price } : {}),
+                    ...(next.originalPrice !== undefined
+                      ? { originalPrice: next.originalPrice }
+                      : {}),
+                  }))
+                }
+              />
             </div>
 
             {/* Trạng thái tài khoản */}

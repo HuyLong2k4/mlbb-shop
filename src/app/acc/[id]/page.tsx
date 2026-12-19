@@ -21,20 +21,24 @@ import {
   RefreshCw,
   Maximize2,
   X,
+  Clock,
 } from "lucide-react";
 import { AccountData } from "@/types/account";
 import { siteConfig } from "@/config/site";
-
-// Format tiền tệ VNĐ
-const formatVND = (amount: number) => {
-  return new Intl.NumberFormat("vi-VN").format(amount) + " ₫";
-};
+import {
+  FlashSaleSettings,
+  computeEffectivePricing,
+  formatCountdownParts,
+  formatVND,
+} from "@/lib/pricing";
 
 export default function AccountDetailPage() {
   const params = useParams();
   const accountId = params?.id as string;
 
   const [account, setAccount] = useState<AccountData | null>(null);
+  const [flashSale, setFlashSale] = useState<FlashSaleSettings | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [loading, setLoading] = useState(true);
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -95,6 +99,8 @@ export default function AccountDetailPage() {
 
         if (res.ok && data.success && data.data && isMounted) {
           setAccount(data.data);
+          setFlashSale(data.flashSale || null);
+          setNowMs(Date.now());
         } else if (isMounted) {
           setAccount(null);
         }
@@ -116,6 +122,15 @@ export default function AccountDetailPage() {
       isMounted = false;
     };
   }, [accountId]);
+
+  // Cập nhật đếm ngược Flash Sale mỗi giây nếu đang kích hoạt thời hạn
+  useEffect(() => {
+    if (!flashSale?.flashSaleEnabled || !flashSale?.flashSaleEndAt) return;
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [flashSale?.flashSaleEnabled, flashSale?.flashSaleEndAt]);
 
   // Trạng thái đang tải dữ liệu
   if (loading) {
@@ -214,8 +229,20 @@ export default function AccountDetailPage() {
     }
   };
 
-  // Tin nhắn soạn sẵn gửi cho người bán qua Zalo
-  const adminMessage = `Chào shop, tôi muốn mua tài khoản MLBB mã ID: #${account.id} - Giá: ${formatVND(account.price || 0)}`;
+  const pricing = computeEffectivePricing(account, flashSale, nowMs);
+  const countdown = pricing.isFlashSaleApplied
+    ? formatCountdownParts(flashSale?.flashSaleEndAt, nowMs)
+    : null;
+
+  // Tin nhắn soạn sẵn gửi cho người bán qua Zalo (kèm giá ưu đãi thực tế)
+  const adminMessage =
+    pricing.hasDiscount && pricing.displayOriginalPrice
+      ? `Chào shop, tôi muốn mua tài khoản MLBB mã ID: #${account.id} - Giá ưu đãi: ${formatVND(
+          pricing.finalPrice
+        )} (Giảm ${pricing.discountPercent}% từ ${formatVND(pricing.displayOriginalPrice)})`
+      : `Chào shop, tôi muốn mua tài khoản MLBB mã ID: #${account.id} - Giá: ${formatVND(
+          pricing.finalPrice
+        )}`;
 
   // Khi ấn Mua Ngay -> Chuyển thẳng đến Zalo người bán
   const handleBuyNow = () => {
@@ -491,31 +518,47 @@ export default function AccountDetailPage() {
               {account.title}
             </h1>
 
-            {/* Khung Giá bán */}
-            <div className="p-4 rounded-xl bg-navy-900 border border-gold-500/30 flex items-center justify-between">
-              <div>
-                <div className="text-[11px] uppercase tracking-wider font-bold text-slate-400">
-                  Giá bán công khai
-                </div>
-                <div className="text-2xl sm:text-3xl font-black text-gold-400 font-mono tracking-tight">
-                  {formatVND(account.price || 0)}
-                </div>
-              </div>
-
-              {account.originalPrice && account.originalPrice > account.price && (
-                <div className="text-right">
-                  <div className="text-xs text-slate-500 line-through">
-                    {formatVND(account.originalPrice)}
+            {/* Khung Giá bán & Flash Sale */}
+            <div className="rounded-xl bg-navy-900 border border-gold-500/30 overflow-hidden">
+              {pricing.isFlashSaleApplied && (
+                <div className="px-4 py-2 bg-gradient-to-r from-red-600/90 via-amber-600/85 to-red-600/90 flex flex-wrap items-center justify-between gap-2 text-xs text-white">
+                  <div className="flex items-center gap-1.5 font-black uppercase tracking-wider">
+                    <Zap className="w-3.5 h-3.5 fill-current" />
+                    <span>
+                      {flashSale?.flashSaleTitle || "FLASH SALE"} (Giảm thêm{" "}
+                      {pricing.flashSalePercent}%)
+                    </span>
                   </div>
-                  <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-red-600 text-white">
-                    Tiết kiệm{" "}
-                    {Math.round(
-                      ((account.originalPrice - account.price) / account.originalPrice) * 100
-                    )}
-                    %
-                  </span>
+                  {countdown && !countdown.expired && (
+                    <div className="flex items-center gap-1 font-mono font-bold text-[11px] bg-navy-950/70 px-2 py-0.5 rounded">
+                      <Clock className="w-3 h-3 text-gold-300" />
+                      <span>Còn {countdown.compactText}</span>
+                    </div>
+                  )}
                 </div>
               )}
+
+              <div className="p-4 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] uppercase tracking-wider font-bold text-slate-400">
+                    {pricing.isFlashSaleApplied ? "Giá ưu đãi Flash Sale" : "Giá bán công khai"}
+                  </div>
+                  <div className="text-2xl sm:text-3xl font-black text-gold-400 font-mono tracking-tight mt-0.5">
+                    {formatVND(pricing.finalPrice)}
+                  </div>
+                </div>
+
+                {pricing.hasDiscount && pricing.displayOriginalPrice && (
+                  <div className="text-right space-y-1">
+                    <div className="text-xs sm:text-sm text-slate-500 line-through font-mono">
+                      {formatVND(pricing.displayOriginalPrice)}
+                    </div>
+                    <span className="inline-block text-[10px] font-black uppercase px-2.5 py-0.5 rounded bg-gradient-to-r from-red-600 to-amber-500 text-white shadow-sm">
+                      Tiết kiệm {pricing.discountPercent}% (-{formatVND(pricing.savedAmount)})
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 

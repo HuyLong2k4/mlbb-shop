@@ -4,6 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import dbConnect from "@/lib/dbConnect";
 import Account from "@/models/Account";
 import { verifyAdminSession } from "@/lib/serverAuth";
+import { getFlashSaleSettings } from "@/lib/flashSaleServer";
 
 /**
  * GET /api/accounts/[id]
@@ -107,8 +108,11 @@ export async function GET(request, { params }) {
       rankWinRate: "55.0%",
     };
 
+    const flashSale = await getFlashSaleSettings();
+
     return NextResponse.json({
       success: true,
+      flashSale,
       data: account,
     });
   } catch (error) {
@@ -165,6 +169,36 @@ export async function PATCH(request, { params }) {
         );
       }
       updatePayload.price = numPrice;
+    }
+
+    if (updatePayload.originalPrice !== undefined) {
+      if (updatePayload.originalPrice === "" || updatePayload.originalPrice === null) {
+        updatePayload.originalPrice = null;
+      } else {
+        const numOrig = Number(updatePayload.originalPrice);
+        if (isNaN(numOrig) || numOrig < 0) {
+          return NextResponse.json(
+            { success: false, message: "Giá gốc niêm yết không hợp lệ." },
+            { status: 400 }
+          );
+        }
+        updatePayload.originalPrice = numOrig === 0 ? null : numOrig;
+      }
+    }
+
+    if (
+      updatePayload.originalPrice !== undefined &&
+      updatePayload.originalPrice !== null &&
+      updatePayload.price !== undefined &&
+      updatePayload.originalPrice <= updatePayload.price
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Giá gốc niêm yết phải lớn hơn Giá bán thực tế (hoặc để trống nếu không giảm giá).",
+        },
+        { status: 400 }
+      );
     }
 
     if (Object.keys(updatePayload).length === 0) {
@@ -309,7 +343,39 @@ export async function PUT(request, { params }) {
       updateData.price = numPrice;
     }
     if (body.originalPrice !== undefined) {
-      updateData.originalPrice = body.originalPrice === "" ? null : Number(body.originalPrice);
+      if (body.originalPrice === "" || body.originalPrice === null) {
+        updateData.originalPrice = null;
+      } else {
+        const numOrig = Number(body.originalPrice);
+        if (isNaN(numOrig) || numOrig < 0) {
+          return NextResponse.json(
+            { success: false, message: "Giá gốc niêm yết không hợp lệ." },
+            { status: 400 }
+          );
+        }
+        const effectiveCheckPrice =
+          updateData.price !== undefined ? updateData.price : Number(oldAccount.price) || 0;
+        if (numOrig === 0) {
+          updateData.originalPrice = null;
+        } else if (numOrig <= effectiveCheckPrice) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: "Giá gốc niêm yết phải lớn hơn Giá bán thực tế (hoặc để trống nếu không giảm giá).",
+            },
+            { status: 400 }
+          );
+        } else {
+          updateData.originalPrice = numOrig;
+        }
+      }
+    } else if (
+      updateData.price !== undefined &&
+      oldAccount.originalPrice &&
+      Number(oldAccount.originalPrice) <= updateData.price
+    ) {
+      // Nếu Admin tăng giá bán vượt quá giá gốc cũ mà không sửa giá gốc -> tự xóa giá gốc cũ để tránh lỗi giảm giá âm
+      updateData.originalPrice = null;
     }
     if (body.collectionTier !== undefined) updateData.collectionTier = body.collectionTier;
     if (body.heroCount !== undefined) updateData.heroCount = Number(body.heroCount) || 0;

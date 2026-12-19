@@ -1,10 +1,15 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X } from "lucide-react";
+import { Menu, X, Zap, Clock } from "lucide-react";
 import { siteConfig } from "@/config/site";
+import {
+  FlashSaleSettings,
+  isFlashSaleLive,
+  formatCountdownParts,
+} from "@/lib/pricing";
 
 interface NavItem {
   name: string;
@@ -30,7 +35,47 @@ const navItems: NavItem[] = [
 export default function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [flashSale, setFlashSale] = useState<FlashSaleSettings | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const pathname = usePathname();
+
+  const fetchFlashSale = useCallback(async () => {
+    try {
+      const res = await fetch("/api/settings/flash-sale", { cache: "no-store" });
+      const json = await res.json();
+      if (res.ok && json?.success && json.data) {
+        setFlashSale(json.data);
+        setNowMs(Date.now());
+      }
+    } catch {
+      // Giữ mặc định nếu mất kết nối tạm thời
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchFlashSale();
+    const handleFlashSaleUpdate = () => {
+      fetchFlashSale();
+    };
+    window.addEventListener("flash-sale-updated", handleFlashSaleUpdate);
+    return () => {
+      window.removeEventListener("flash-sale-updated", handleFlashSaleUpdate);
+    };
+  }, [fetchFlashSale]);
+
+  // Chỉ chạy bộ đếm từng giây khi Flash Sale đang bật và có thời hạn kết thúc
+  useEffect(() => {
+    if (!flashSale?.flashSaleEnabled || !flashSale?.flashSaleEndAt) return;
+    const timer = setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [flashSale?.flashSaleEnabled, flashSale?.flashSaleEndAt]);
+
+  const flashActive = isFlashSaleLive(flashSale, nowMs);
+  const countdown = flashActive
+    ? formatCountdownParts(flashSale?.flashSaleEndAt, nowMs)
+    : null;
 
   // Đổi nền Navbar khi cuộn chuột
   useEffect(() => {
@@ -73,35 +118,74 @@ export default function Navbar() {
   return (
     <>
       <header
-        className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 ${
+        className={`sticky top-0 left-0 right-0 z-40 transition-all duration-300 ${
           isScrolled
-            ? "bg-navy-950/95 backdrop-blur-md border-b border-navy-800 shadow-lg shadow-black/30 py-3"
-            : "bg-navy-950/80 backdrop-blur-sm border-b border-navy-850 py-4"
+            ? "bg-navy-950/95 backdrop-blur-md border-b border-navy-800 shadow-lg shadow-black/30"
+            : "bg-navy-950/90 backdrop-blur-sm border-b border-navy-850"
         }`}
       >
-        {/* Top Announcement Bar - Phong cách tối giản chỉ dùng Typography */}
-        <div className="hidden lg:block border-b border-navy-850/80 pb-2 mb-3 -mt-1 text-[11px] tracking-wide">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between items-center text-slate-400">
-            <div className="flex items-center gap-2">
-              <span className="text-gold-400 font-bold uppercase tracking-wider">
-                Flash Sale:
-              </span>
-              <span className="text-slate-300">
-                Toàn bộ sản phẩm giảm tối thiểu 25% duy nhất hôm nay
-              </span>
-            </div>
-            <div className="flex items-center gap-4 text-xs font-medium">
-              <span className="text-emerald-400">Hệ thống tự động 24/7</span>
-              <span className="text-slate-700">•</span>
-              <span className="text-slate-400 hover:text-slate-200 transition-colors">
-                Hotline: {siteConfig.contact.hotline}
-              </span>
+        {/* Thanh Flash Sale Động (Hiển thị cả Mobile & Desktop khi đang bật chiến dịch) */}
+        {flashActive && flashSale ? (
+          <div className="bg-gradient-to-r from-red-950/90 via-amber-950/80 to-red-950/90 border-b border-gold-500/30 py-1.5 px-3 text-[11px] sm:text-xs">
+            <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-center sm:justify-between gap-x-3 gap-y-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gradient-to-r from-red-600 to-amber-500 text-white font-black uppercase tracking-wider text-[10px] shadow-sm shrink-0">
+                  <Zap className="w-3 h-3 fill-current" />
+                  <span>
+                    {flashSale.flashSaleTitle || "FLASH SALE"} -{flashSale.flashSalePercent}%
+                  </span>
+                </span>
+                <span className="text-gold-200 font-semibold truncate">
+                  {flashSale.flashSaleBannerText ||
+                    `Giảm trực tiếp ${flashSale.flashSalePercent}% toàn bộ Acc đang mở bán!`}
+                </span>
+              </div>
+
+              {countdown && !countdown.expired ? (
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-200 shrink-0">
+                  <Clock className="w-3.5 h-3.5 text-gold-400" />
+                  <span className="text-slate-300 hidden sm:inline">Kết thúc sau:</span>
+                  <span className="font-mono px-2 py-0.5 rounded bg-navy-950/90 border border-gold-500/40 text-gold-300 tracking-wider">
+                    {countdown.compactText}
+                  </span>
+                </div>
+              ) : (
+                <span className="hidden lg:inline text-xs font-medium text-gold-300">
+                  Hotline: {siteConfig.contact.hotline}
+                </span>
+              )}
             </div>
           </div>
-        </div>
+        ) : (
+          /* Top Announcement Bar mặc định khi không bật Flash Sale */
+          <div className="hidden lg:block border-b border-navy-850/80 py-1.5 text-[11px] tracking-wide">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between items-center text-slate-400">
+              <div className="flex items-center gap-2">
+                <span className="text-gold-400 font-bold uppercase tracking-wider">
+                  {siteConfig.shortName}:
+                </span>
+                <span className="text-slate-300">
+                  {flashSale?.defaultAnnouncementText ||
+                    "Bảo hành uy tín 3 tháng • Giao dịch nhanh chóng • Hỗ trợ 24/7"}
+                </span>
+              </div>
+              <div className="flex items-center gap-4 text-xs font-medium">
+                <span className="text-emerald-400">Hoạt động 24/7</span>
+                <span className="text-slate-700">•</span>
+                <span className="text-slate-400 hover:text-slate-200 transition-colors">
+                  Hotline: {siteConfig.contact.hotline}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Main Navbar */}
-        <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <nav
+          className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 transition-all ${
+            isScrolled ? "py-2.5" : "py-3.5"
+          }`}
+        >
           <div className="flex items-center justify-between">
             {/* Logo Thương Hiệu */}
             <Link

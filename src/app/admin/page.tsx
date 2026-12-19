@@ -25,7 +25,15 @@ import {
   Edit,
   Trash2,
   Clock,
+  Zap,
 } from "lucide-react";
+import AdminFlashSalePanel from "@/components/AdminFlashSalePanel";
+import AdminDiscountHelper from "@/components/AdminDiscountHelper";
+import {
+  FlashSaleSettings,
+  computeEffectivePricing,
+  formatVND,
+} from "@/lib/pricing";
 
 interface AccountFormData {
   id: string;
@@ -80,6 +88,9 @@ export default function AdminPage() {
 
   // Danh sách tài khoản hiện có trong Database để đối soát nhanh
   const [existingAccounts, setExistingAccounts] = useState<any[]>([]);
+  const [activeFlashSale, setActiveFlashSale] = useState<FlashSaleSettings | null>(
+    null
+  );
   const [loadingList, setLoadingList] = useState(true);
 
   // State cho việc cập nhật trạng thái nhanh
@@ -93,6 +104,9 @@ export default function AdminPage() {
       const data = await res.json();
       if (data.success) {
         setExistingAccounts(data.data || []);
+        if (data.flashSale) {
+          setActiveFlashSale(data.flashSale);
+        }
       }
     } catch (err) {
       console.error("Lỗi khi tải danh sách:", err);
@@ -345,9 +359,23 @@ export default function AdminPage() {
   // Submit Form: Lưu toàn bộ thông tin tài khoản và mảng URL ảnh vào MongoDB
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setSuccessMsg(null);
     setErrorMsg(null);
+
+    const numPrice = Number(formData.price);
+    const numOriginal =
+      formData.originalPrice !== "" && formData.originalPrice !== undefined
+        ? Number(formData.originalPrice)
+        : 0;
+
+    if (numOriginal > 0 && numOriginal <= numPrice) {
+      setErrorMsg(
+        "Giá gốc ban đầu phải lớn hơn Giá bán thực tế (hoặc để trống nếu không giảm giá)."
+      );
+      return;
+    }
+
+    setSubmitting(true);
 
     const skinsArray = formData.highlightSkins
       ? formData.highlightSkins
@@ -518,6 +546,11 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* BẢNG ĐIỀU KHIỂN CHIẾN DỊCH FLASH SALE TOÀN SHOP */}
+      <AdminFlashSalePanel
+        onFlashSaleChanged={(settings) => setActiveFlashSale(settings)}
+      />
+
       {/* FORM NHẬP THÔNG TIN TÀI KHOẢN MỚI */}
       <div className="bg-navy-900 border border-navy-700 rounded-2xl p-6 shadow-navy-card">
         <div className="flex items-center gap-2 pb-4 mb-5 border-b border-navy-800 text-gold-400">
@@ -628,6 +661,21 @@ export default function AdminPage() {
               </select>
             </div>
           </div>
+
+          {/* Công cụ tạo giảm giá 1 chạm & Xem trước */}
+          <AdminDiscountHelper
+            price={formData.price}
+            originalPrice={formData.originalPrice}
+            onUpdate={(next) =>
+              setFormData((prev) => ({
+                ...prev,
+                ...(next.price !== undefined ? { price: next.price } : {}),
+                ...(next.originalPrice !== undefined
+                  ? { originalPrice: next.originalPrice }
+                  : {}),
+              }))
+            }
+          />
 
           {/* =================================================================== */}
           {/* MỤC UPLOAD ẢNH CHỤP IN-GAME LÊN CLOUDINARY                          */}
@@ -919,8 +967,35 @@ export default function AdminPage() {
                       <td className="py-3 px-3 text-slate-200 max-w-xs truncate font-medium">
                         {acc.title}
                       </td>
-                      <td className="py-3 px-3 font-mono font-bold text-slate-100">
-                        {new Intl.NumberFormat("vi-VN").format(acc.price)} ₫
+                      <td className="py-3 px-3 font-mono">
+                        <div className="font-bold text-slate-100">
+                          {formatVND(acc.price)}
+                        </div>
+                        {acc.originalPrice && acc.originalPrice > acc.price && (
+                          <div className="flex items-center gap-1 mt-0.5">
+                            <span className="text-[10px] text-slate-500 line-through">
+                              {formatVND(acc.originalPrice)}
+                            </span>
+                            <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-red-600/20 text-red-300 border border-red-500/30">
+                              -
+                              {Math.round(
+                                ((acc.originalPrice - acc.price) / acc.originalPrice) *
+                                  100
+                              )}
+                              %
+                            </span>
+                          </div>
+                        )}
+                        {(() => {
+                          const eff = computeEffectivePricing(acc, activeFlashSale);
+                          if (!eff.isFlashSaleApplied) return null;
+                          return (
+                            <div className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-500/15 text-gold-300 border border-gold-500/30">
+                              <Zap className="w-2.5 h-2.5 fill-current" />
+                              <span>Sale: {formatVND(eff.finalPrice)}</span>
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="py-3 px-3">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-navy-950 border border-gold-500/30 text-gold-300 inline-block">

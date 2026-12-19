@@ -3,6 +3,7 @@ import AccountListClient from "@/components/AccountListClient";
 import dbConnect from "@/lib/dbConnect";
 import Account from "@/models/Account";
 import { AccountData } from "@/types/account";
+import { getFlashSaleSettings } from "@/lib/flashSaleServer";
 
 // ==============================================================================
 // CẤU HÌNH DYNAMIC CHO TRANG CHỦ (REAL-TIME DATA)
@@ -53,8 +54,11 @@ async function getAccounts(): Promise<AccountData[]> {
 }
 
 export default async function HomePage() {
-  // 1. Fetch dữ liệu trên Server Component (có cache ISR 60 giây)
-  const accounts = await getAccounts();
+  // 1. Fetch song song danh sách tài khoản và cấu hình Flash Sale từ MongoDB
+  const [accounts, flashSale] = await Promise.all([
+    getAccounts(),
+    getFlashSaleSettings(),
+  ]);
 
   return (
     <div className="space-y-10 pb-20">
@@ -80,7 +84,7 @@ export default async function HomePage() {
 
       {/* Danh sách tài khoản kèm bộ lọc tương tác */}
       <div id="accounts-section" className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 scroll-mt-24">
-        <AccountListClient initialAccounts={accounts} />
+        <AccountListClient initialAccounts={accounts} initialFlashSale={flashSale} />
       </div>
     </div>
   );
